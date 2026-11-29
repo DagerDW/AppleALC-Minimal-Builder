@@ -1,0 +1,7 @@
+{
+  "codec": "ALC256",
+  "layout_ids": [11],
+  "upstream": "https://github.com/acidanthera/AppleALC.git",
+  "ref": "master",
+  "publish_release": false
+}
