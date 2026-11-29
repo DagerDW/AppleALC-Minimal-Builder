@@ -1,35 +1,29 @@
-# AppleALC-Minimal-Builder V2.3
+# AppleALC-Minimal-Builder V2.3.3
 
-Workflow-driven conservative AppleALC resource slimming and build.
+GitHub Actions builder for conservatively slimming AppleALC resources and compiling the selected codec resources.
 
 ## Defaults
-- Codec: `ALC256`
-- Layouts validated: `11,28`
-- Upstream: `acidanthera/AppleALC` (`master` by default)
+- Codec resource: `ALC256`
+- Layout validation: `11` (or enter multiple IDs separated by commas)
+- Upstream AppleALC ref: `master`
 - Runner: `macos-15`
 
 ## Run
-1. Replace/add these package files in your builder repository.
+1. Extract this ZIP into your builder repository, replacing the previous workflow and scripts.
 2. Commit and push.
-3. GitHub repository > Actions > **Build Minimal AppleALC** > Run workflow.
-4. Choose `ALC256`, `11,28`, `master`, and `macos-15`.
-5. Download artifact only if the workflow completes successfully.
+3. In GitHub: **Actions → Build Minimal AppleALC → Run workflow**.
+4. Select codec, layout IDs, upstream ref, and runner.
+5. Download the build artifact only if the run succeeds.
 
-## V2.3 changes
-- Fix: import `plistlib` in the resource-slimming script (the missing import caused the reported runtime failure).
-- Conservative slimming: retains the selected codec folder, `PinConfigs.kext` if present,
-  and required `Vendors.plist`, `Kexts.plist`, `Controllers.plist`.
-- Resource database existence, parseability and non-empty checks before build.
-- Build bootstrap exports `PROJECT_TYPE=KEXT`, `JOB_TYPE=BUILD`, and defensive legacy vars.
-- Artifact collection refuses to package a missing or incomplete kext.
-- Artifact upload fails when no valid artifact exists.
+## V2.3.3 fixes
+- Removes the unused download of Lilu's Makefile (the URL previously returned HTTP 404).
+- Clones MacKernelSDK from its official repository and verifies its headers.
+- Downloads and executes the official Lilu plugin bootstrap script from `Lilu/Scripts/bootstrap.sh`.
+- Pre-build check requires the staged Lilu `plugin_start.cpp` file, preventing Xcode's previous missing-input failure.
+- Verifies AppleALC project and dependency paths before compilation.
+- Runs Xcode build with one job and `pipefail`, preserving the real exit status and log.
+- Artifact upload only occurs after a successful build; no empty artifact upload is attempted.
+- Failure diagnostics log is uploaded when available.
 
-## Important
-This builder is experimental and not validated on every AppleALC/Xcode combination.
-The bootstrap script is fetched from upstream at runtime; review it before running in
-sensitive environments. For reproducibility, pin upstream refs and bootstrap URLs to commits.
-
-
-### V2.3.2 bugfix
-- Fixed set union in `slim_applealc.py` (`set(required) | {codec}`).
-- Artifact collection runs only after a successful build; artifact upload no longer creates a cascading error when no artifact exists.
+## Notes
+This is an experimental builder. Upstream bootstrap scripts are executed at runtime, so review upstream changes when using this in a sensitive environment. A successful workflow run—not the preflight alone—is required to confirm the resulting kext.
