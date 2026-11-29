@@ -1,29 +1,31 @@
-# AppleALC-Minimal-Builder V2.3.3
+# AppleALC-Minimal-Builder V2.3.4
 
-GitHub Actions builder for conservatively slimming AppleALC resources and compiling the selected codec resources.
+GitHub Actions builder for conservatively slimming AppleALC resources and compiling selected codec resources, with an optional macOS 26 (Tahoe) runner.
 
 ## Defaults
 - Codec resource: `ALC256`
-- Layout validation: `11` (or enter multiple IDs separated by commas)
+- Layout validation: `11`
 - Upstream AppleALC ref: `master`
-- Runner: `macos-15`
+- Runner: `macos-15` (stable baseline)
+
+## macOS Tahoe (26)
+Choose `macos-26` from the workflow runner input to compile on a GitHub-hosted macOS 26/Tahoe runner and its current Xcode/macOS SDK. This is a build-environment option, not a guarantee of runtime analog audio on Hackintosh systems. AppleALC upstream notes macOS 26 may require additional steps because AppleHDA is no longer included.
 
 ## Run
 1. Extract this ZIP into your builder repository, replacing the previous workflow and scripts.
 2. Commit and push.
 3. In GitHub: **Actions → Build Minimal AppleALC → Run workflow**.
-4. Select codec, layout IDs, upstream ref, and runner.
+4. Select codec, layout IDs, upstream ref, and runner (`macos-26` for Tahoe build testing).
 5. Download the build artifact only if the run succeeds.
 
-## V2.3.3 fixes
-- Removes the unused download of Lilu's Makefile (the URL previously returned HTTP 404).
-- Clones MacKernelSDK from its official repository and verifies its headers.
-- Downloads and executes the official Lilu plugin bootstrap script from `Lilu/Scripts/bootstrap.sh`.
-- Pre-build check requires the staged Lilu `plugin_start.cpp` file, preventing Xcode's previous missing-input failure.
-- Verifies AppleALC project and dependency paths before compilation.
-- Runs Xcode build with one job and `pipefail`, preserving the real exit status and log.
-- Artifact upload only occurs after a successful build; no empty artifact upload is attempted.
-- Failure diagnostics log is uploaded when available.
+## V2.3.4 improvements
+- Adds `macos-26` (Tahoe) runner option.
+- Runner preparation logs OS version, Xcode version, and macOS SDK version.
+- Artifact name includes the selected runner.
+- Includes `BUILD-REPORT.txt` with codec/layout, upstream commit, runner, OS, SDK, and Tahoe-runner status.
+- Keeps V2.3.3 dependency bootstrap and preflight behavior intact.
 
-## Notes
-This is an experimental builder. Upstream bootstrap scripts are executed at runtime, so review upstream changes when using this in a sensitive environment. A successful workflow run—not the preflight alone—is required to confirm the resulting kext.
+## Important Tahoe runtime caveat
+Building AppleALC on macOS 26 does not itself restore analog onboard audio on Hackintosh. Apple removed AppleHDA from macOS 26; AppleALC may require a separate restoration/injection solution. Digital audio such as HDMI/DisplayPort is a separate path.
+
+This is an experimental builder. Upstream bootstrap scripts are executed at runtime, so review upstream changes when using it in a sensitive environment. A successful workflow run is required to confirm the resulting kext.
