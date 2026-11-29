@@ -1,0 +1,94 @@
+name: Build AppleALC Minimal
+
+on:
+  workflow_dispatch:
+    inputs:
+      codec:
+        description: "Codec folder (e.g. ALC256)"
+        required: true
+        default: "ALC256"
+      layouts:
+        description: "Layout IDs, comma-separated"
+        required: true
+        default: "11,28"
+      upstream_ref:
+        description: "AppleALC upstream branch, tag, or commit"
+        required: true
+        default: "master"
+      runner:
+        description: "macOS runner"
+        required: true
+        type: choice
+        options:
+          - macos-15
+          - macos-15-arm64
+        default: "macos-15"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build AppleALC (${{ inputs.codec }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    env:
+      CODEC: ${{ inputs.codec }}
+      LAYOUTS: ${{ inputs.layouts }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref }}
+      APPLEALC_DIR: AppleALC
+
+    steps:
+      - name: Checkout builder
+        uses: actions/checkout@v4
+
+      - name: Prepare tools
+        run: |
+          set -e
+          brew install python3 zlib || true
+          xcode-select -p
+          xcodebuild -version
+          python3 --version
+
+      - name: Clone AppleALC upstream
+        run: |
+          set -e
+          git clone https://github.com/acidanthera/AppleALC.git AppleALC
+          cd AppleALC
+          git fetch --all --tags
+          git checkout "$UPSTREAM_REF"
+          echo "UPSTREAM_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "UPSTREAM_SHORT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "UPSTREAM_REF_USED=$UPSTREAM_REF" >> "$GITHUB_ENV"
+
+      - name: Validate requested codec and layouts
+        run: python3 scripts/validate_layouts.py
+
+      - name: Slim AppleALC resources
+        run: |
+          set -e
+          test -f scripts/slim_applealc.py || {
+            echo "::error::scripts/slim_applealc.py is missing from builder repository"
+            exit 1
+          }
+          python3 scripts/slim_applealc.py \
+            --repo AppleALC \
+            --codec "$CODEC" \
+            --layouts "$LAYOUTS" \
+            --report slim-report.json
+
+      - name: Build AppleALC with Xcode
+        run: bash scripts/build.sh
+
+      - name: Collect artifacts and validate
+        if: always()
+        run: bash scripts/collect_artifacts.sh
+
+      - name: Upload build output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppleALC-Minimal-${{ inputs.codec }}-layouts-${{ inputs.layouts }}-${{ inputs.runner }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 30
