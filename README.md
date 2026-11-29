@@ -28,3 +28,8 @@ Workflow-driven conservative AppleALC resource slimming and build.
 This builder is experimental and not validated on every AppleALC/Xcode combination.
 The bootstrap script is fetched from upstream at runtime; review it before running in
 sensitive environments. For reproducibility, pin upstream refs and bootstrap URLs to commits.
+
+
+### V2.3.2 bugfix
+- Fixed set union in `slim_applealc.py` (`set(required) | {codec}`).
+- Artifact collection runs only after a successful build; artifact upload no longer creates a cascading error when no artifact exists.

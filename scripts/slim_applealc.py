@@ -21,7 +21,7 @@ for n in required:
     if not plist_data: sys.exit(f"ERROR: resource database has no entries: {p}")
 # Preserve core files, selected codec directory and PinConfigs.kext. Remove only other
 # top-level resource items. Do not touch project/build scripts.
-keep=set(required)+{codec}
+keep=set(required) | {codec}
 pin=os.path.join(res,"PinConfigs.kext")
 if os.path.exists(pin): keep.add("PinConfigs.kext")
 for item in os.listdir(res):
