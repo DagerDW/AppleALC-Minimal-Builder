@@ -10,7 +10,7 @@ on:
       layouts:
         description: Layout IDs to validate (comma-separated)
         required: true
-        default: "11,28"
+        default: "11"
       upstream_ref:
         description: AppleALC upstream ref
         required: true
@@ -42,9 +42,11 @@ jobs:
 
       - name: Prepare tools
         run: |
-          brew install python3 zlib
+          brew install python3
           xcodebuild -version
           python3 --version
+          git --version
+          curl --version
 
       - name: Clone AppleALC
         run: |
@@ -74,7 +76,7 @@ jobs:
           print("Core resource preflight passed")
           PY
 
-      - name: Build AppleALC
+      - name: Bootstrap dependencies and build
         run: bash scripts/build.sh
 
       - name: Collect validated artifact
@@ -82,10 +84,19 @@ jobs:
         run: bash scripts/collect_artifacts.sh
 
       - name: Upload artifact
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: AppleALC-${{ inputs.codec }}-Layouts-${{ inputs.layouts }}-${{ github.run_number }}
           path: artifacts/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppleALC-build-diagnostics-${{ github.run_number }}
+          path: applealc-xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 7
