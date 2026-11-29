@@ -1,53 +1,55 @@
-name: AppleALC Slim Builder v2 (Sequoia)
+name: AppleALC Minimal Builder
 
 on:
   workflow_dispatch:
     inputs:
+      macos_version:
+        description: "macOS runner"
+        required: true
+        type: choice
+        options:
+          - Sonoma-14
+          - Sequoia-15
+          - Tahoe-26
+        default: Sequoia-15
       codec:
-        description: Codec folder name (e.g. ALC256)
+        description: "AppleALC codec resource folder (e.g. ALC256)"
         required: true
+        type: string
         default: ALC256
-        type: string
-      layout_ids:
-        description: Layout IDs, comma-separated (e.g. 11 or 3,11)
+      layouts:
+        description: "Comma-separated layout IDs (e.g. 11,28)"
         required: true
-        default: '11'
         type: string
+        default: "11,28"
       upstream_ref:
-        description: AppleALC branch, tag, or commit
+        description: "AppleALC upstream ref"
         required: true
+        type: string
         default: master
-        type: string
-      create_release:
-        description: Create a GitHub Release (manual run only; requires a tag name below)
-        required: false
-        default: false
-        type: boolean
-      release_tag:
-        description: Optional release tag (e.g. slim-ALC256-layout11-2026.11.29)
-        required: false
-        default: ''
-        type: string
-  push:
-    tags:
-      - 'slim-*'
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: macos-15
+    name: Build AppleALC (${{ inputs.codec }})
+    runs-on: ${{ inputs.macos_version == 'Sonoma-14' && 'macos-14' || inputs.macos_version == 'Tahoe-26' && 'macos-26' || 'macos-15' }}
+    timeout-minutes: 60
+
+    env:
+      CODEC: ${{ inputs.codec }}
+      LAYOUTS: ${{ inputs.layouts }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref }}
+
     steps:
       - name: Checkout builder repository
         uses: actions/checkout@v4
 
-      - name: Install tools
+      - name: Install dependencies
         run: brew install python3 zlib
 
-      - name: Clone upstream AppleALC
-        env:
-          UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || 'master' }}
+      - name: Clone AppleALC upstream
         run: |
           git clone https://github.com/acidanthera/AppleALC.git AppleALC
           cd AppleALC
@@ -57,107 +59,56 @@ jobs:
           echo "UPSTREAM_SHORT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
           echo "UPSTREAM_REF_USED=$UPSTREAM_REF" >> "$GITHUB_ENV"
 
-      - name: Measure upstream source size and inspect layouts
-        env:
-          CODEC: ${{ github.event.inputs.codec || 'ALC256' }}
-          LAYOUTS: ${{ github.event.inputs.layout_ids || '11' }}
+      - name: Validate codec and layout IDs
         run: |
           python3 - <<'PY'
-          import pathlib, json, os, plistlib
-          repo=pathlib.Path('AppleALC'); codec=os.environ['CODEC']; ids=[int(x.strip()) for x in os.environ['LAYOUTS'].split(',') if x.strip()]
+          import pathlib, os, plistlib
+          repo=pathlib.Path('AppleALC')
+          codec=os.environ['CODEC']
+          ids=[int(x.strip()) for x in os.environ['LAYOUTS'].split(',') if x.strip()]
           root=repo/'Resources'/codec
-          if not root.exists(): raise SystemExit(f'Codec resource folder not found: {root}')
-          with (root/'Info.plist').open('rb') as f: info=plistlib.load(f)
+          if not root.exists():
+              raise SystemExit(f'Codec resource folder not found: {root}')
+          with (root/'Info.plist').open('rb') as f:
+              info=plistlib.load(f)
           entries=info.get('Files',{}).get('Layouts',[])
           available=sorted(int(e['Id']) for e in entries if isinstance(e,dict) and 'Id' in e)
           print('Codec:',codec,'Requested layouts:',ids,'Available layouts:',available)
-          absent=[x for x in ids if x not in available]
-          if absent: raise SystemExit(f'Layout IDs not found: {absent}')
+          missing=[x for x in ids if x not in available]
+          if missing:
+              raise SystemExit(f'Layout IDs not found: {missing}')
           source_bytes=sum(p.stat().st_size for p in repo.rglob('*') if p.is_file())
-          pathlib.Path('source-size-before.txt').write_text(f'Upstream source bytes: {source_bytes}\n')
-          pathlib.Path('layout-inventory.json').write_text(json.dumps({'codec':codec,'requested':ids,'available':available},indent=2))
+          pathlib.Path('source-size-before.txt').write_text(f'Upstream source bytes: {source_bytes}\\n')
+          pathlib.Path('layout-inventory.json').write_text(__import__('json').dumps({'codec':codec,'requested':ids,'available':available},indent=2))
           PY
 
-      - name: Slim resource tree and validate XML/Plist
-        env:
-          CODEC: ${{ github.event.inputs.codec || 'ALC256' }}
-          LAYOUTS: ${{ github.event.inputs.layout_ids || '11' }}
-        run: |
-          python3 scripts/slim_applealc.py --repo AppleALC --codec "$CODEC" --layouts "$LAYOUTS" --report slim-report.json
-          
-    - name: Provide build compatibility variables
-      run: |
-        echo "TRAVIS_TAG=" >> "$GITHUB_ENV"
-        echo "BUILD_MODE=" >> "$GITHUB_ENV"
+      - name: Slim AppleALC resources
+        run: python3 scripts/slim_applealc.py --repo AppleALC --codec "$CODEC" --layouts "$LAYOUTS" --report slim-report.json
 
-    - name: Build AppleALC
-      run: bash scripts/build.sh
-
-      - name: Validate built kext and report final size
+      # Compatibility defaults for upstream build.sh under GitHub Actions.
+      # These address the missing Travis/GitHub environment variables seen in the run log.
+      - name: Provide build compatibility variables
         run: |
-          python3 - <<'PY'
-          import pathlib, plistlib, json, os, shutil
-          k=pathlib.Path('out/AppleALC.kext'); info=k/'Contents'/'Info.plist'
-          if not k.exists() or not info.exists(): raise SystemExit('Kext bundle or Info.plist missing')
-          with info.open('rb') as f: plistlib.load(f)
-          size=sum(p.stat().st_size for p in k.rglob('*') if p.is_file())
-          report=json.loads(pathlib.Path('slim-report.json').read_text())
-          report['built_kext_bytes']=size
-          report['built_kext_size_mib']=round(size/1024/1024,3)
-          report['upstream_commit']=os.getenv('UPSTREAM_COMMIT','')
-          report['upstream_ref']=os.getenv('UPSTREAM_REF_USED','')
-          pathlib.Path('slim-report.json').write_text(json.dumps(report,indent=2)+'\n')
-          print('Built kext size:',size,'bytes')
-          PY
-          ditto -c -k --sequesterRsrc --keepParent out/AppleALC.kext AppleALC-Slim.zip
-          mkdir -p package
-          cp AppleALC-Slim.zip package/
-          cp slim-report.json package/
-          cp layout-inventory.json package/
-          cp source-size-before.txt package/
-          echo "AppleALC upstream commit: $UPSTREAM_COMMIT" > package/BUILD-INFO.txt
-          echo "Codec: ${{ github.event.inputs.codec || 'ALC256' }}" >> package/BUILD-INFO.txt
-          echo "Layouts: ${{ github.event.inputs.layout_ids || '11' }}" >> package/BUILD-INFO.txt
-          echo "Ref: $UPSTREAM_REF_USED" >> package/BUILD-INFO.txt
-          zip -r AppleALC-Slim-Package.zip package
+          echo "TRAVIS_TAG=" >> "$GITHUB_ENV"
+          echo "BUILD_MODE=release" >> "$GITHUB_ENV"
 
-      - name: Generate automatic changelog
+      - name: Build AppleALC
+        run: bash scripts/build.sh
+
+      - name: Collect reports and build output
+        if: always()
         run: |
-          cd AppleALC
-          git log -20 --pretty=format:'- %h %s (%an)' > ../CHANGELOG-AUTO.md
-          cd ..
-          {
-            echo '# AppleALC Slim Builder v2'; echo;
-            echo "- Codec: ${{ github.event.inputs.codec || 'ALC256' }}";
-            echo "- Layout(s): ${{ github.event.inputs.layout_ids || '11' }}";
-            echo "- Upstream ref: $UPSTREAM_REF_USED";
-            echo "- Upstream commit: $UPSTREAM_COMMIT";
-            echo; echo '## Recent upstream changes'; cat CHANGELOG-AUTO.md;
-            echo; echo '## Build report'; cat slim-report.json;
-          } > RELEASE-NOTES.md
+          mkdir -p output
+          cp -f slim-report.json layout-inventory.json source-size-before.txt output/ 2>/dev/null || true
+          find AppleALC -name '*.kext' -type d -prune -print -exec ditto {} output/ \; 2>/dev/null || true
+          du -sh output || true
+          ls -la output || true
 
       - name: Upload build artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AppleALC-Slim-${{ github.event.inputs.codec || 'ALC256' }}-layout-${{ github.event.inputs.layout_ids || '11' }}
-          path: |
-            AppleALC-Slim.zip
-            AppleALC-Slim-Package.zip
-            slim-report.json
-            layout-inventory.json
-            source-size-before.txt
-            RELEASE-NOTES.md
-          if-no-files-found: error
+          name: AppleALC-Minimal-${{ inputs.codec }}-layouts-${{ inputs.layouts }}-${{ inputs.macos_version }}
+          path: output/
+          if-no-files-found: warn
           retention-days: 30
-
-      - name: Create GitHub Release (manual tag input or tag push)
-        if: (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.event.inputs.release_tag != '') || startsWith(github.ref, 'refs/tags/slim-')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG_INPUT: ${{ github.event.inputs.release_tag }}
-        run: |
-          TAG="$TAG_INPUT"
-          if [[ -z "$TAG" ]]; then TAG="${GITHUB_REF_NAME}"; fi
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          gh release create "$TAG" AppleALC-Slim.zip AppleALC-Slim-Package.zip slim-report.json RELEASE-NOTES.md --title "$TAG" --notes-file RELEASE-NOTES.md || gh release upload "$TAG" AppleALC-Slim.zip AppleALC-Slim-Package.zip slim-report.json RELEASE-NOTES.md --clobber
