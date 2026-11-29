@@ -16,6 +16,7 @@ Workflow-driven conservative AppleALC resource slimming and build.
 5. Download artifact only if the workflow completes successfully.
 
 ## V2.3 changes
+- Fix: import `plistlib` in the resource-slimming script (the missing import caused the reported runtime failure).
 - Conservative slimming: retains the selected codec folder, `PinConfigs.kext` if present,
   and required `Vendors.plist`, `Kexts.plist`, `Controllers.plist`.
 - Resource database existence, parseability and non-empty checks before build.

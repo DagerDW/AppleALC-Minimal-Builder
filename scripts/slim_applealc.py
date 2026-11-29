@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Conservative resource slimming: preserve core AppleALC resource databases and selected codec."""
-import os, shutil, sys
+import os, shutil, sys, plistlib
 root=os.environ.get("APPLEALC_DIR","AppleALC")
 codec=os.environ.get("CODEC","ALC256")
 res=os.path.join(root,"Resources")
