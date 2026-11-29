@@ -84,11 +84,14 @@ jobs:
           LAYOUTS: ${{ github.event.inputs.layout_ids || '11' }}
         run: |
           python3 scripts/slim_applealc.py --repo AppleALC --codec "$CODEC" --layouts "$LAYOUTS" --report slim-report.json
-      - name: Provide Travis compatibility variable
-        run: echo "TRAVIS_TAG=" >> "$GITHUB_ENV"
-  
-      - name: Build AppleALC
-        run: bash scripts/build.sh
+          
+    - name: Provide build compatibility variables
+      run: |
+        echo "TRAVIS_TAG=" >> "$GITHUB_ENV"
+        echo "BUILD_MODE=" >> "$GITHUB_ENV"
+
+    - name: Build AppleALC
+      run: bash scripts/build.sh
 
       - name: Validate built kext and report final size
         run: |
