@@ -23,6 +23,7 @@ on:
         options:
           - macos-15
           - macos-15-arm64
+          - macos-26
 
 permissions:
   contents: read
@@ -40,13 +41,20 @@ jobs:
       - name: Checkout builder
         uses: actions/checkout@v4
 
-      - name: Prepare tools
+      - name: Prepare tools and identify Tahoe environment
         run: |
           brew install python3
+          echo "=== Runner OS ==="
+          sw_vers
+          echo "=== Xcode ==="
           xcodebuild -version
+          echo "=== SDK ==="
+          xcrun --sdk macosx --show-sdk-version
+          echo "=== Tool versions ==="
           python3 --version
           git --version
           curl --version
+          echo "RUNNER_LABEL=${{ inputs.runner }}" >> "$GITHUB_ENV"
 
       - name: Clone AppleALC
         run: |
@@ -79,7 +87,7 @@ jobs:
       - name: Bootstrap dependencies and build
         run: bash scripts/build.sh
 
-      - name: Collect validated artifact
+      - name: Collect validated artifact and compatibility report
         if: success()
         run: bash scripts/collect_artifacts.sh
 
@@ -87,7 +95,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AppleALC-${{ inputs.codec }}-Layouts-${{ inputs.layouts }}-${{ github.run_number }}
+          name: AppleALC-${{ inputs.codec }}-Layouts-${{ inputs.layouts }}-${{ inputs.runner }}-${{ github.run_number }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
