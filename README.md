@@ -1,28 +1,29 @@
-# AppleALC-Minimal-Builder V2.1
+# AppleALC-Minimal-Builder V2.3
 
-This package fixes the V2 missing `scripts/slim_applealc.py` issue and adds strict artifact validation.
+Workflow-driven conservative AppleALC resource slimming and build.
 
-## Files to copy
-Copy the entire package into the root of `DagerDW/AppleALC-Minimal-Builder`, preserving:
-- `.github/workflows/build-applealc.yml`
-- `scripts/build.sh`
-- `scripts/validate_layouts.py`
-- `scripts/slim_applealc.py`
-- `scripts/collect_artifacts.sh`
-
-## Build
-GitHub → Actions → Build AppleALC Minimal → Run workflow.
-Recommended first run:
+## Defaults
 - Codec: `ALC256`
-- Layouts: `11,28`
-- Upstream ref: `master`
+- Layouts validated: `11,28`
+- Upstream: `acidanthera/AppleALC` (`master` by default)
 - Runner: `macos-15`
 
-## Slimming behavior / limitation
-V2.1 uses **conservative codec-level slimming**: it removes resource folders/files belonging to other codecs while preserving the selected codec directory and shared `PinConfigs.kext`. It validates requested layout IDs but retains all layout payloads inside the selected codec. This deliberately avoids deleting layout-specific files without reliable mapping. The report clearly describes this behavior.
+## Run
+1. Replace/add these package files in your builder repository.
+2. Commit and push.
+3. GitHub repository > Actions > **Build Minimal AppleALC** > Run workflow.
+4. Choose `ALC256`, `11,28`, `master`, and `macos-15`.
+5. Download artifact only if the workflow completes successfully.
 
-## Build engine
-Build uses Xcode and upstream bootstrap scripts. The scripts are fetched from upstream URLs and executed. For higher supply-chain assurance, review and pin bootstrap scripts to immutable commit URLs before using this workflow for trusted/reproducible builds.
+## V2.3 changes
+- Conservative slimming: retains the selected codec folder, `PinConfigs.kext` if present,
+  and required `Vendors.plist`, `Kexts.plist`, `Controllers.plist`.
+- Resource database existence, parseability and non-empty checks before build.
+- Build bootstrap exports `PROJECT_TYPE=KEXT`, `JOB_TYPE=BUILD`, and defensive legacy vars.
+- Artifact collection refuses to package a missing or incomplete kext.
+- Artifact upload fails when no valid artifact exists.
 
-## Artifact validation
-Artifact includes `AppleALC.kext` and a ZIP only when a kext is found and its Info.plist exists. Otherwise the uploaded artifact is diagnostic and the workflow build step remains failed. Manifest includes SHA256 hashes of files in the kext.
+## Important
+This builder is experimental and not validated on every AppleALC/Xcode combination.
+The bootstrap script is fetched from upstream at runtime; review it before running in
+sensitive environments. For reproducibility, pin upstream refs and bootstrap URLs to commits.
